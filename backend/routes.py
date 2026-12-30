@@ -1,16 +1,21 @@
+import os
 import re
+import time
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import create_access_token, get_jwt_identity, jwt_required
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from ai import AIError, generate_reply
+from mailer import MailError, send_email
 from models import STATUSES, Business, Enquiry, Faq, User, db, utcnow
 
 api = Blueprint("api", __name__)
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 TONES = ("friendly", "formal")
+VERIFY_MAX_AGE = 60 * 60 * 24  # verification links last 24 hours
 
 
 def error(message, status=400):
@@ -33,6 +38,45 @@ def current_business():
     so one owner can never read or change another owner's data."""
     user_id = int(get_jwt_identity())
     return Business.query.filter_by(user_id=user_id).first_or_404()
+
+
+def current_user():
+    return db.get_or_404(User, int(get_jwt_identity()))
+
+
+def require_verified_email():
+    """AI calls cost money, so only owners with a verified email may use them.
+    Returns an error response to send back, or None if the owner is verified."""
+    if not current_user().email_verified:
+        return error("Please verify your email before drafting replies. Check your inbox for the link.", 403)
+    return None
+
+
+def _serializer():
+    return URLSafeTimedSerializer(current_app.config["JWT_SECRET_KEY"], salt="verify-email")
+
+
+def verification_token(user):
+    return _serializer().dumps({"uid": user.id, "email": user.email})
+
+
+def cooldown_left(user):
+    sent = current_app.extensions.setdefault("verification_sent", {})
+    wait = current_app.config.get("VERIFICATION_COOLDOWN_SECONDS", 60)
+    return max(0, int(sent.get(user.id, 0) + wait - time.time()))
+
+
+def send_verification_email(user):
+    base = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
+    link = f"{base}/verify?token={verification_token(user)}"
+    send_email(
+        user.email,
+        "Verify your Replio email",
+        "Hi,\n\nPlease confirm your email address to start using Replio:\n\n"
+        f"{link}\n\nThis link expires in 24 hours. If you did not create a Replio account, "
+        "you can ignore this email.",
+    )
+    current_app.extensions.setdefault("verification_sent", {})[user.id] = time.time()
 
 
 @api.get("/health")
@@ -63,7 +107,13 @@ def register():
     db.session.flush()
     db.session.add(Business(user_id=user.id, name=business_name))
     db.session.commit()
-    return jsonify(token=create_access_token(identity=str(user.id))), 201
+
+    result = {"token": create_access_token(identity=str(user.id)), "email_verified": False}
+    try:
+        send_verification_email(user)
+    except MailError:
+        result["warning"] = "Account created, but the verification email could not be sent. Use Resend."
+    return jsonify(result), 201
 
 
 @api.post("/auth/login")
@@ -77,6 +127,50 @@ def login():
     if not user or not check_password_hash(user.password_hash, password):
         return error("Invalid email or password.", 401)
     return jsonify(token=create_access_token(identity=str(user.id)))
+
+
+@api.get("/auth/me")
+@jwt_required()
+def me():
+    user = current_user()
+    return jsonify(email=user.email, email_verified=user.email_verified)
+
+
+@api.post("/auth/verify-email")
+def verify_email():
+    data = request.get_json(silent=True) or {}
+    token = data.get("token")
+    if not isinstance(token, str) or not token:
+        return error("Verification token is required.")
+    try:
+        payload = _serializer().loads(token, max_age=VERIFY_MAX_AGE)
+    except SignatureExpired:
+        return error("This verification link has expired. Log in and request a new one.")
+    except BadSignature:
+        return error("This verification link is not valid.")
+
+    user = db.session.get(User, payload.get("uid")) if isinstance(payload, dict) else None
+    if not user or user.email != payload.get("email"):
+        return error("This verification link is not valid.")
+    user.email_verified = True
+    db.session.commit()
+    return jsonify(message="Email verified.", email_verified=True)
+
+
+@api.post("/auth/resend-verification")
+@jwt_required()
+def resend_verification():
+    user = current_user()
+    if user.email_verified:
+        return error("Your email is already verified.", 409)
+    wait = cooldown_left(user)
+    if wait:
+        return error(f"Please wait {wait} seconds before requesting another email.", 429)
+    try:
+        send_verification_email(user)
+    except MailError as exc:
+        return error(str(exc), 503)
+    return jsonify(message="Verification email sent. Check your inbox.")
 
 
 # ---------- Business profile ----------
@@ -203,6 +297,9 @@ def enquiry_json(enquiry, warning=None):
 @api.post("/enquiries")
 @jwt_required()
 def create_enquiry():
+    blocked = require_verified_email()
+    if blocked:
+        return blocked
     business = current_business()
     data = request.get_json(silent=True) or {}
     message = text_field(data, "customer_message", 2000, required=True)
@@ -255,6 +352,9 @@ def update_enquiry(enquiry_id):
 @api.post("/enquiries/<int:enquiry_id>/regenerate")
 @jwt_required()
 def regenerate_enquiry(enquiry_id):
+    blocked = require_verified_email()
+    if blocked:
+        return blocked
     enquiry = get_enquiry(enquiry_id)
     if enquiry.status == "Answered":
         return error("This enquiry is already answered.", 409)
@@ -271,6 +371,9 @@ def regenerate_enquiry(enquiry_id):
 def answer_enquiry(enquiry_id):
     """Owner supplies the missing answer. It is saved to the FAQ so similar
     enquiries are answered automatically later."""
+    blocked = require_verified_email()
+    if blocked:
+        return blocked
     business = current_business()
     enquiry = get_enquiry(enquiry_id)
     if enquiry.status == "Answered":

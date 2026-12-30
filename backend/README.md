@@ -15,6 +15,20 @@ AI-powered customer reply assistant for small businesses. This is the Flask API.
 - `AI_MOCK_MODE=true` (default): replies come from a built-in offline mock, so you can build and test with no internet or API key.
 - `AI_MOCK_MODE=false`: set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` in `.env` to use the real model.
 
+## Email verification
+
+New owners get a verification email (link valid for 24 hours). Until they verify, they can set up their business and FAQs but cannot draft replies, which stops fake sign-ups from using up your AI credits.
+
+- `EMAIL_MODE=console` (default): the email, including the link, is printed in the backend terminal. Works offline and is ideal for demos.
+- `EMAIL_MODE=smtp`: sends real emails. Fill in `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` (for Gmail, use an app password) and set `FRONTEND_URL` to where the frontend runs.
+
+**Upgrading an existing database:** this version added a column to `users`. Easiest in development: drop the `replio` tables in phpMyAdmin and restart the app (it recreates them). To keep your data instead, run:
+
+```sql
+ALTER TABLE users ADD COLUMN email_verified TINYINT(1) NOT NULL DEFAULT 0;
+UPDATE users SET email_verified = 1;  -- marks your existing test accounts as verified
+```
+
 ## How a reply works
 
 1. The customer message is matched against the business's FAQs (simple keyword retrieval, no model training).
@@ -29,6 +43,9 @@ AI-powered customer reply assistant for small businesses. This is the Flask API.
 |---|---|---|
 | POST | /api/auth/register | email, password (8+ chars), business_name |
 | POST | /api/auth/login | returns a token; send it as `Authorization: Bearer <token>` |
+| GET | /api/auth/me | email and whether it is verified |
+| POST | /api/auth/verify-email | `token` from the emailed link |
+| POST | /api/auth/resend-verification | 60-second cooldown between emails |
 | GET/PUT | /api/business | name, type, hours, contact, tone (friendly/formal) |
 | GET/POST | /api/faqs | the business knowledge base |
 | PUT/DELETE | /api/faqs/<id> | owner's own FAQs only |
