@@ -69,7 +69,7 @@ onMounted(load)
 
 <template>
   <div>
-    <NuxtLink to="/" class="text-sm text-indigo-700 hover:underline">← Back to dashboard</NuxtLink>
+    <NuxtLink to="/dashboard" class="text-sm text-indigo-700 hover:underline">← Back to dashboard</NuxtLink>
 
     <p v-if="error" class="alert-error mt-4">{{ error }}</p>
     <p v-if="notice" class="alert-info mt-4">{{ notice }}</p>

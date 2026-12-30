@@ -173,6 +173,26 @@ def resend_verification():
     return jsonify(message="Verification email sent. Check your inbox.")
 
 
+@api.post("/auth/change-password")
+@jwt_required()
+def change_password():
+    user = current_user()
+    data = request.get_json(silent=True) or {}
+    current = data.get("current_password") if isinstance(data.get("current_password"), str) else ""
+    new = data.get("new_password") if isinstance(data.get("new_password"), str) else ""
+
+    # 400, not 401: the frontend treats 401 as an expired session and logs out.
+    if not check_password_hash(user.password_hash, current):
+        return error("Current password is incorrect.")
+    if len(new) < 8:
+        return error("New password must be at least 8 characters.")
+    if new == current:
+        return error("Choose a password different from your current one.")
+    user.password_hash = generate_password_hash(new)
+    db.session.commit()
+    return jsonify(message="Password updated.")
+
+
 # ---------- Business profile ----------
 
 @api.get("/business")

@@ -12,5 +12,16 @@ export default defineNuxtConfig({
       apiBase: 'http://localhost:5000/api',
     },
   },
-  app: { head: { title: 'Replio' } },
+  app: {
+    head: {
+      title: 'Replio',
+      script: [
+        {
+          innerHTML:
+            "try{var t=localStorage.getItem('replio_theme')||'system';var d=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d)}catch(e){}",
+          tagPosition: 'head',
+        },
+      ],
+    },
+  },
 })

@@ -19,7 +19,9 @@ Nuxt 4 + Tailwind CSS single-page app for the Replio Flask API.
 
 - `/login`: log in or create an account (show/hide password, confirm password on sign-up)
 - `/verify`: the page the emailed verification link opens
-- `/`: dashboard with status counts, filters and message history
+- `/`: public landing page
+- `/dashboard`: status counts, filters and message history
 - `/new`: paste a customer message and get a drafted reply
 - `/enquiries/<id>`: edit the reply, mark it answered, or answer a flagged enquiry
 - `/business`: business details and the FAQ list
+- `/settings`: theme (light, dark or match device), account email and verification, change password

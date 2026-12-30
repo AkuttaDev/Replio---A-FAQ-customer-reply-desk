@@ -1,7 +1,7 @@
+const PUBLIC_PAGES = ['/', '/login', '/verify']
+
 export default defineNuxtRouteMiddleware((to) => {
   const token = useCookie('replio_token')
-  const onLoginPage = to.path === '/login'
-  const isPublic = onLoginPage || to.path === '/verify'
-  if (!token.value && !isPublic) return navigateTo('/login')
-  if (token.value && onLoginPage) return navigateTo('/')
+  if (!token.value && !PUBLIC_PAGES.includes(to.path)) return navigateTo('/login')
+  if (token.value && to.path === '/login') return navigateTo('/dashboard')
 })

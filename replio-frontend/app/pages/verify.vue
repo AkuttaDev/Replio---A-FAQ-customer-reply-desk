@@ -30,7 +30,7 @@ onMounted(async () => {
       <p v-if="state === 'loading'" class="text-slate-500">Verifying your email…</p>
       <template v-else-if="state === 'ok'">
         <p class="alert-info mb-4">Your email is verified. You can now draft replies.</p>
-        <NuxtLink :to="token ? '/' : '/login'" class="btn btn-primary w-full">
+        <NuxtLink :to="token ? '/dashboard' : '/login'" class="btn btn-primary w-full">
           {{ token ? 'Go to dashboard' : 'Log in' }}
         </NuxtLink>
       </template>

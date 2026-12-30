@@ -2,7 +2,8 @@
 definePageMeta({ layout: false })
 
 const { api, token } = useApi()
-const mode = ref('login')
+const route = useRoute()
+const mode = ref(route.query.mode === 'register' ? 'register' : 'login')
 const form = reactive({ email: '', password: '', confirm: '', business_name: '' })
 const error = ref('')
 const busy = ref(false)
@@ -23,7 +24,7 @@ async function submit() {
         : { email: form.email, password: form.password, business_name: form.business_name },
     })
     token.value = res.token
-    await navigateTo('/')
+    await navigateTo('/dashboard')
   } catch (e) {
     error.value = e.message
   } finally {

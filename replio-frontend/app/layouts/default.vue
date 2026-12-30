@@ -25,9 +25,10 @@ async function resend() {
 }
 
 const links = [
-  { to: '/', label: 'Dashboard' },
+  { to: '/dashboard', label: 'Dashboard' },
   { to: '/new', label: 'New enquiry' },
   { to: '/business', label: 'My business' },
+  { to: '/settings', label: 'Settings' },
 ]
 
 async function logout() {
@@ -39,7 +40,7 @@ async function logout() {
 
 <template>
   <div class="min-h-screen bg-slate-50 text-slate-800">
-    <header class="border-b border-slate-200 bg-white">
+    <header class="border-b border-slate-200 bg-paper">
       <nav class="mx-auto flex max-w-4xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
         <span class="text-lg font-bold text-indigo-700">Replio</span>
         <NuxtLink
@@ -51,7 +52,10 @@ async function logout() {
         >
           {{ link.label }}
         </NuxtLink>
-        <button class="ml-auto text-sm text-slate-500 hover:text-slate-800" @click="logout">Log out</button>
+        <div class="ml-auto flex items-center gap-3">
+          <ThemeToggle />
+          <button class="text-sm text-slate-500 hover:text-slate-800" @click="logout">Log out</button>
+        </div>
       </nav>
     </header>
     <div v-if="me && !me.email_verified" class="border-b border-amber-200 bg-amber-50">

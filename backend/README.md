@@ -46,6 +46,7 @@ UPDATE users SET email_verified = 1;  -- marks your existing test accounts as ve
 | GET | /api/auth/me | email and whether it is verified |
 | POST | /api/auth/verify-email | `token` from the emailed link |
 | POST | /api/auth/resend-verification | 60-second cooldown between emails |
+| POST | /api/auth/change-password | `current_password`, `new_password` (other logged-in devices stay signed in until their token expires) |
 | GET/PUT | /api/business | name, type, hours, contact, tone (friendly/formal) |
 | GET/POST | /api/faqs | the business knowledge base |
 | PUT/DELETE | /api/faqs/<id> | owner's own FAQs only |
