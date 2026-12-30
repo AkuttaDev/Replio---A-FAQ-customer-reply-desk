@@ -14,6 +14,7 @@ AI-powered customer reply assistant for small businesses. This is the Flask API.
 
 - `AI_MOCK_MODE=true` (default): replies come from a built-in offline mock, so you can build and test with no internet or API key.
 - `AI_MOCK_MODE=false`: set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` in `.env` to use the real model.
+- If drafting says "The AI service is unavailable", run `python check_ai.py`. It calls OpenRouter with your settings and prints the exact problem. The backend terminal also logs the reason.
 
 ## Email verification
 

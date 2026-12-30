@@ -1,11 +1,14 @@
 """Retrieval + reply generation. Works offline in mock mode (AI_MOCK_MODE=true)."""
 import json
+import logging
 import os
 import re
 
 import requests
 
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
+logger = logging.getLogger("replio.ai")
+UNAVAILABLE = "The AI service is unavailable right now."
 
 STOPWORDS = {
     "a", "an", "the", "is", "are", "am", "was", "were", "be", "do", "does", "did",
@@ -89,6 +92,19 @@ def parse_ai_json(content):
     return {"reply": reply.strip(), "needs_owner": bool(data.get("needs_owner", True))}
 
 
+def _provider_message(res):
+    """Short error text from OpenRouter's reply, for the backend log only."""
+    try:
+        error = res.json().get("error")
+        if isinstance(error, dict):
+            return str(error.get("message", ""))[:300]
+        if error:
+            return str(error)[:300]
+    except (ValueError, AttributeError):
+        pass
+    return (res.text or "")[:300]
+
+
 def _call_openrouter(system_prompt, message):
     key, model = os.getenv("OPENROUTER_API_KEY"), os.getenv("OPENROUTER_MODEL")
     if not key or not model:
@@ -105,12 +121,21 @@ def _call_openrouter(system_prompt, message):
                     {"role": "user", "content": f"<customer_message>\n{message}\n</customer_message>"},
                 ],
             },
-            timeout=30,
+            timeout=float(os.getenv("AI_TIMEOUT_SECONDS", "45")),
         )
-        res.raise_for_status()
+    except requests.RequestException as exc:
+        logger.warning("OpenRouter request failed (%s): %s", type(exc).__name__, exc)
+        raise AIError(UNAVAILABLE) from exc
+
+    # The customer sees a generic message; the real reason goes to the backend log.
+    if not res.ok:
+        logger.warning("OpenRouter returned HTTP %s for model %r: %s", res.status_code, model, _provider_message(res))
+        raise AIError(UNAVAILABLE)
+    try:
         content = res.json()["choices"][0]["message"]["content"]
-    except (requests.RequestException, KeyError, IndexError, ValueError) as exc:
-        raise AIError("The AI service is unavailable right now.") from exc
+    except (KeyError, IndexError, TypeError, ValueError) as exc:
+        logger.warning("OpenRouter sent an unexpected reply for model %r: %s", model, (res.text or "")[:300])
+        raise AIError(UNAVAILABLE) from exc
     return parse_ai_json(content)
 
 
